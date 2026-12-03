@@ -328,3 +328,111 @@ Captures modérateur connecté (KPI, fiche, suspension) : **à produire** avec s
 ### Verdict FINAL
 
 **MOD01_LOT2_FINAL_PARTIAL** — PASS sécurité ADM-06/07 et fonctionnel serveur ; **recette navigateur modérateur authentifiée** à finaliser manuellement pour viser 10/10. **GO PROD : NON**.
+
+---
+
+## RELEASE GATE — LOT 2
+
+### Isolation QA (P0)
+
+| Contrôle | Résultat |
+|----------|----------|
+| `mod01_lot2_release_p0_check.sh` | **PASS session** (fichiers actifs sans ref `ainzxommczlyjhymuwgu`) |
+| `.env` Web legacy | **WARN** — ref PROD présente mais **non chargée** si `.env.local` QA copié depuis `.env.local.mod01` |
+| API recette | `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:56001` |
+| PostgreSQL métier | `127.0.0.1:55432` (`youmbia-v5-02a-qa-20261101`) |
+| `REPORT_STATUS_WRITES_ENABLED` | `false` (`.env.local.mod01`) |
+| PostgREST Kong ↔ 55432 | Recâblé session release : `is_listing_moderator` **401/200**, RPC métier joignable |
+| Aucun push / PROD / Resend / SMS | Respecté |
+
+### URL MCC
+
+`http://localhost:3000/admin/trust-safety` (dev Next actif, protection QA maintenue).
+
+### Authentification réelle
+
+| Compte | Rôle | Résultat |
+|--------|------|----------|
+| `mod01-moderator-qa@youmbia.test` | Modérateur (`can_manage_moderators=false`) | **PASS** — accès Trust & Safety, `is_listing_moderator` true (JWT `role=authenticated`) |
+| `mod01-marketing-qa@youmbia.test` | Admin marketing | **PASS** — refus `/admin/trust-safety` → `/admin/marketing` |
+
+### Recette navigateur (modérateur connecté)
+
+**Script :** `supabase/scripts/mod01_lot2_release_browser_recipe.mjs` (Playwright, sans mock auth).
+
+| ID | Scénario | Résultat |
+|----|----------|----------|
+| SCN-3 | Modérateur → MCC Trust & Safety | **PASS** |
+| SCN-9 | Suspension motif + persistance UI | **PASS** |
+| SCN-19 | `/admin/reports` → Trust & Safety | **PASS** |
+| SCN-2 | Marketing refus modération | **PASS** |
+
+**Timings :** recherche UUID + suspension UI **3,8 s** (`TIMING_SUSPEND_UUID_SEC`) ; parcours navigation consolidé **38,1 s** (inclut captures multi-onglets).
+
+**Persistance base (55432) après UI :** `listings.status` suspendu puis réactivé ; `listing_moderation_events` (suspend/reactivate) ; signalement QA clôturé `dismissed` ; outbox QA **non expédiée** (lignes locales uniquement, `listing_moderation_notify_outbox`).
+
+### UX responsive
+
+| Viewport | Preuve |
+|----------|--------|
+| 1440 | `01-mcc-trust-safety-nav.png`, `02-queue-kpi.png`, … |
+| 1280 | Rejoué dans script (mêmes écrans) |
+| 768 | `11-responsive-tablette-768.png` |
+
+### Captures (`docs/trust-safety/screenshots/lot2-final/`)
+
+| # | Fichier |
+|---|---------|
+| 01 | `01-mcc-trust-safety-nav.png` |
+| 02 | `02-queue-kpi.png` |
+| 03 | `03-tab-annonces.png` |
+| 04 | `04-fiche-detail.png` |
+| 05 | `05-confirmation-suspension.png` |
+| 06 | `06-tab-suspendues.png` |
+| 07 | `07-reactivation-administrative.png` |
+| 08 | `08-tab-historique.png` |
+| 09 clôture | `09-cloture-sans-sanction.png` |
+| 09 marketing | `09-acces-marketing-refuse.png` |
+| 10 | `10-mcc-marketing-preserved.png` |
+| 11 | `11-responsive-tablette-768.png` |
+
+(Legacy anonyme : `01-trust-safety-entry.png`, `20-mcc-marketing-preserved.png`.)
+
+### ADM-06 / ADM-07 et non-régression
+
+| Suite | Résultat |
+|-------|----------|
+| `mod01_lot2_http_gate.py` | **2/2 PASS** |
+| `mod01_lot1b_http_gate.py` | **6/6 PASS** |
+| `mod01_lot2_final_tests.sql` | **ALL PASS** |
+| MCC marketing | Préservé (capture 10) |
+| LOT 1A / 1B / 1C / V5-02A | Non régressés (gates rejoués ci-dessus) |
+
+### SHA finaux (aucun push)
+
+| Dépôt | Branche | HEAD |
+|-------|---------|------|
+| Mobile | `feat/mod01-trust-safety` | `33fb7a4` (+ scripts/captures gate **non commités** tant que commit complémentaire optionnel) |
+| Web | `feat/mcc-premium-ux-v2` | `24da141` |
+
+### Blockers résiduels / dette QA
+
+1. **Dualité Auth Kong / DB 55432** — synchro manuelle `auth.users.id` pour l’audit (documenté `MODERATOR_HABILITATION_OPS.md`).
+2. **`.env` Web legacy PROD** — ne pas démarrer le MCC sans `.env.local` QA.
+3. Bridge **56099** : WARN schéma (hors chemin Next recette si Kong 56001 OK).
+
+### Score
+
+| Axe | Note |
+|-----|------|
+| Isolation QA | 9/10 (WARN `.env` legacy) |
+| Auth réelle | 10/10 |
+| Parcours modérateur + persistance | 10/10 |
+| UX / responsive | 9/10 |
+| Sécurité ADM-06/07 | 10/10 |
+| Non-régression | 10/10 |
+| **Global** | **9,5/10** |
+
+### Verdict RELEASE
+
+**MOD01_LOT2_RELEASE_PASS** — recette modérateur authentifiée exécutée avec preuves UI, SQL et HTTP ; MCC QA laissé sur `localhost:3000`. **GO PROD : NON** (hors périmètre release gate).
