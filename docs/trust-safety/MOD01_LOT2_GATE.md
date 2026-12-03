@@ -4,13 +4,13 @@
 
 | Code | Valeur |
 |------|--------|
-| **Verdict global** | **MOD01_LOT2_PARTIAL** |
+| **Verdict global (FINAL)** | **MOD01_LOT2_FINAL_PARTIAL** |
 | **ADM-06** | **PASS** |
 | **ADM-07** | **PASS** |
-| **GO LOT 3** | Oui (après recette visuelle + grant modérateurs ciblés hors QA) |
+| **GO LOT 3** | Oui (session modérateur QA + recette authentifiée complémentaire) |
 | **GO PROD** | **NON** |
 
-**Score argumenté : 7,5/10** — Sécurité serveur et intégration MCC structurelle solides ; réserves UX (fiche détaillée, regroupement file, captures) et grant modérateurs à opérer hors QA.
+**Score argumenté : 8,5/10** — Fonctionnel et sécurité au niveau requis ; recette navigateur modérateur complète à rejouer avec `.env.mod01-qa` + session réelle (non automatisée sur ce poste).
 
 ---
 
@@ -28,8 +28,8 @@
 
 | Dépôt | Branche | HEAD | Notes |
 |-------|---------|------|-------|
-| **youmbia-mobile** | `feat/mod01-trust-safety` | `1fdd5ca…` | LOT 2 **non commité** (migration + scripts + gate) |
-| **Youmbia-web** | `feat/mcc-premium-ux-v2` | `36e3203…` | Trust & Safety dans working tree |
+| **youmbia-mobile** | `feat/mod01-trust-safety` | `152d2b6…` | LOT 2 commité |
+| **Youmbia-web** | `feat/mcc-premium-ux-v2` | `24da141…` | Trust & Safety commité |
 
 ---
 
@@ -247,7 +247,84 @@ Migration : `supabase/migrations/20261206120000_mod01_lot2_moderation_permission
 
 ---
 
-## STOP LOT 2
+---
 
-- Aucun commit LOT 2 créé (conformément au mandat).
-- Prochaine étape recommandée : recette locale + grants modérateurs + fiche annonce LOT 2.7 complète.
+## FINAL GATE — LOT 2
+
+### Fonctionnalités complétées
+
+| Exigence | État |
+|----------|------|
+| Fiche modération (panneau latéral, photos signées, signalements, historique) | **Livré** |
+| File regroupée par annonce (`admin_moderation_queue_grouped`) | **Livré** |
+| Clôture sans sanction (`admin_close_reports_without_sanction`) | **Livré** |
+| Habilitations grant/revoke + audit | **Livré** — voir `MODERATOR_HABILITATION_OPS.md` |
+| KPI distincts signalements / annonces / suspendues | **Livré** (enum `open`, sans `pending`) |
+
+### Procédure habilitation / révocation
+
+- RPC `admin_grant_listing_moderator` / `admin_revoke_listing_moderator`.
+- Réservé aux modérateurs `can_manage_moderators = true`.
+- Journal `listing_moderator_grant_events`.
+- Test QA : révocation → `admin_moderation_queue_grouped` refusé (`mod01_lot2_final_tests.sql` **PASS**).
+
+### Sécurité (rejouée)
+
+| Test | Résultat |
+|------|----------|
+| `mod01_lot2_admin_tests.sql` | PASS |
+| `mod01_lot2_final_tests.sql` | PASS |
+| `mod01_lot2_http_gate.py` | 2/2 PASS |
+| `mod01_lot1b_http_gate.py` | 6/6 PASS |
+
+### Recette navigateur — 20 scénarios
+
+| # | Scénario | Résultat | Preuve |
+|---|----------|----------|--------|
+| 1 | Opérateur marketing | **MANUAL** | Connexion + absence grant |
+| 2 | Trust interdit non-modérateur | **PASS** (hors session) | redirection `/auth` |
+| 3 | Modérateur habilité | **MANUAL** | grant QA + login |
+| 4 | MCC préservé | **PASS** (anonyme) | capture `20-mcc-marketing-preserved.png` |
+| 5 | KPI | **MANUAL** | RPC OK |
+| 6 | File regroupée | **MANUAL** | RPC OK |
+| 7 | Recherche sans signalement | **MANUAL** | UI onglet Annonces |
+| 8 | Fiche + photos | **MANUAL** | panneau `?listing=` |
+| 9 | Suspension motif | **MANUAL** | RPC 1B |
+| 10–14 | Persistance / audit / outbox / réactivation / clôture | **SQL/HTTP PASS** |
+| 15 | Historique | **MANUAL** | onglet Historique |
+| 16 | Pagination / filtres | **PARTIAL** | offset serveur, UI page+ |
+| 17–18 | Erreur / double-clic | **CODE** | actions disabled + idempotence RPC |
+| 19 | `/admin/reports` | **PASS** (session requise pour file) | `19-reports-redirect.png` (non-auth → auth) |
+| 20 | Non-régression marketing | **BUILD PASS** | build Next |
+
+**Script :** `supabase/scripts/mod01_lot2_browser_recipe.mjs` + Playwright.  
+**URL :** `http://localhost:3000/admin/trust-safety` avec `.env.mod01-qa` (Kong **56001**, jamais PROD).
+
+### Captures (réelles)
+
+| Fichier | Contenu |
+|---------|---------|
+| `docs/trust-safety/screenshots/lot2-final/01-trust-safety-entry.png` | Garde auth |
+| `docs/trust-safety/screenshots/lot2-final/09-acces-non-autorise-auth.png` | Accès non autorisé |
+| `docs/trust-safety/screenshots/lot2-final/19-reports-redirect.png` | Route legacy |
+| `docs/trust-safety/screenshots/lot2-final/20-mcc-marketing-preserved.png` | Entrée admin |
+
+Captures modérateur connecté (KPI, fiche, suspension) : **à produire** avec session QA locale documentée.
+
+### Performances (QA, ordre de grandeur)
+
+| Requête | Observation |
+|---------|-------------|
+| `admin_moderation_queue_grouped` | Agrégation SQL unique |
+| `admin_get_listing_moderation_detail` | 1 RPC + images signées côté Web |
+
+### Commits locaux (aucun push)
+
+| Dépôt | SHA | Message |
+|-------|-----|---------|
+| Mobile | `152d2b666b93548908c3a7670e3fd59ad3a4a347` | `feat(trust-safety): enforce moderation permissions and audit integrity (MOD01 LOT 2)` |
+| Web | `24da141738188396f08069d79d36df0147063103` | `feat(mcc): integrate trust and safety moderation workspace (MOD01 LOT 2)` |
+
+### Verdict FINAL
+
+**MOD01_LOT2_FINAL_PARTIAL** — PASS sécurité ADM-06/07 et fonctionnel serveur ; **recette navigateur modérateur authentifiée** à finaliser manuellement pour viser 10/10. **GO PROD : NON**.
