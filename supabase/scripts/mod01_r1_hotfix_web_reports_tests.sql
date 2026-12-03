@@ -5,7 +5,7 @@ BEGIN;
 DO $$
 BEGIN
   IF to_regprocedure('public.create_user_report_for_listing(uuid,text,text,text)') IS NULL THEN
-    RAISE EXCEPTION 'BLOCKED: apply migration 20261208120000 first';
+    RAISE EXCEPTION 'BLOCKED: apply migration 20261208115900 first';
   END IF;
 END $$;
 
