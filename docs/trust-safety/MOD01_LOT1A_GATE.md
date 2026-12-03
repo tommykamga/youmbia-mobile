@@ -242,7 +242,8 @@ Rollback fichier seul : transaction inverse `BEGIN;` + `CREATE OR REPLACE` versi
 | Contrôle | Résultat |
 |----------|----------|
 | Branche | `feat/mod01-trust-safety` |
-| HEAD | `55d7f491` (inchangé hors commit MOD-01) |
+| HEAD commit LOT 1A | `a95db18a21622110c53c31a1c4125a20b8fb0435` (parent `55d7f491`) |
+| Roadmap / ADR-001 | `docs/trust-safety/MOD01_ROADMAP.md` (hors commit 1A) |
 | `20261101080731_v5_02a` | **0 ligne** de diff |
 | Hors périmètre staged | `eas.json`, `package.json`, `package-lock.json` **exclus** du commit |
 
@@ -308,7 +309,7 @@ Voir §14 ci-dessous après `git commit`.
 
 | Champ | Valeur |
 |-------|--------|
-| SHA | `cd6ad049e28c00200db269298bb0a11425bafb5d` |
+| SHA | `a95db18a21622110c53c31a1c4125a20b8fb0435` |
 | Branche | `feat/mod01-trust-safety` |
 | Parent | `55d7f4917f5446df6f84483eb5739073e3296451` |
 | Message | `fix(security): harden listing system report RPC (MOD01 LOT 1A)` |
