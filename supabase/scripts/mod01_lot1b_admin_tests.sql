@@ -10,6 +10,12 @@ BEGIN
   END IF;
 END $$;
 
+-- LOT 2 : les RPC exigent listing_moderators (ADM-06).
+INSERT INTO public.listing_moderators (email, note)
+SELECT a.email, 'mod01 lot1b qa compat'
+FROM public.admin_users AS a
+ON CONFLICT (email) DO NOTHING;
+
 CREATE TEMP TABLE mod01b_actors AS
 SELECT
   (SELECT u.id FROM auth.users u WHERE NOT EXISTS (

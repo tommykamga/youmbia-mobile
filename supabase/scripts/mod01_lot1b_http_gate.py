@@ -9,6 +9,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 JWT_SECRET = os.environ.get(
     "MOD01_JWT_SECRET",
@@ -126,6 +127,11 @@ def main() -> int:
         "SELECT 1 FROM public.admin_users a WHERE a.email = u.email) ORDER BY u.id LIMIT 1 OFFSET 1"
     )
     admin_id, admin_email = admin_row.split("|", 1)
+    _psql(
+        f"INSERT INTO public.listing_moderators (email, note) "
+        f"VALUES ('{admin_email.replace(chr(39), chr(39)+chr(39))}', 'mod01 http gate') "
+        f"ON CONFLICT (email) DO NOTHING;"
+    )
     listing_id = _psql(
         f"""
         INSERT INTO public.listings (user_id, title, description, city, price, status)
@@ -137,6 +143,8 @@ def main() -> int:
     admin_token = _jwt("authenticated", admin_id, admin_email)
     other_token = _jwt("authenticated", other_id)
     anon_token = _jwt("anon")
+    suspend_key = str(uuid.uuid4())
+    reactivate_key = str(uuid.uuid4())
 
     results: list[tuple[str, bool, str]] = []
 
@@ -146,7 +154,7 @@ def main() -> int:
             "p_listing_id": listing_id,
             "p_reason_code": "FRAUD",
             "p_justification": "HTTP MOD-01",
-            "p_idempotency_key": "11111111-1111-4111-8111-111111111111",
+            "p_idempotency_key": suspend_key,
         },
         admin_token,
     )
@@ -173,7 +181,7 @@ def main() -> int:
         {
             "p_listing_id": listing_id,
             "p_justification": "Réactivation HTTP test",
-            "p_idempotency_key": "22222222-2222-4222-8222-222222222222",
+            "p_idempotency_key": reactivate_key,
         },
         admin_token,
     )
