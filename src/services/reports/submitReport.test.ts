@@ -6,12 +6,14 @@ import { resetReportInFlightForTests, submitReport } from './submitReport';
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   from: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     auth: { getUser: mocks.getUser },
     from: mocks.from,
+    rpc: mocks.rpc,
   },
 }));
 
@@ -57,13 +59,20 @@ describe('conversation_reports migration contract', () => {
 
 describe('submitReport', () => {
   let inserts: { table: string; payload: Record<string, unknown> }[];
+  let rpcCalls: { fn: string; payload: Record<string, unknown> }[];
 
   beforeEach(() => {
     resetReportInFlightForTests();
     inserts = [];
+    rpcCalls = [];
     mocks.getUser.mockReset();
     mocks.from.mockReset();
+    mocks.rpc.mockReset();
     mocks.getUser.mockResolvedValue({ data: { user: authUser() }, error: null });
+    mocks.rpc.mockImplementation(async (fn: string, payload: Record<string, unknown>) => {
+      rpcCalls.push({ fn, payload });
+      return { data: 'report-id', error: null };
+    });
     mocks.from.mockImplementation((table: string) => {
       if (table === 'listings') {
         return {
@@ -109,6 +118,7 @@ describe('submitReport', () => {
     });
     expect(result.error?.message).toBe('Non connecté');
     expect(inserts).toHaveLength(0);
+    expect(rpcCalls).toHaveLength(0);
   });
 
   it('refuse un target_type inconnu', async () => {
@@ -128,13 +138,14 @@ describe('submitReport', () => {
       comment: 'ne doit pas partir hors other',
     });
     expect(result.error).toBeNull();
-    expect(inserts).toEqual([
+    expect(inserts).toHaveLength(0);
+    expect(rpcCalls).toEqual([
       {
-        table: 'listing_reports',
+        fn: 'create_user_report_for_listing',
         payload: {
-          listing_id: LISTING_ID,
-          user_id: USER_ID,
-          reason: 'scam',
+          p_listing_id: LISTING_ID,
+          p_reason: 'scam',
+          p_message: null,
         },
       },
     ]);
@@ -163,8 +174,12 @@ describe('submitReport', () => {
         };
       }
       return {
-        insert: async () => ({ error: { message: 'Network request failed', code: 'ETIMEDOUT' } }),
+        insert: async () => ({ error: null }),
       };
+    });
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'Network request failed', code: 'ETIMEDOUT' },
     });
     const result = await submitReport({
       targetType: 'listing',
@@ -238,12 +253,13 @@ describe('submitReport', () => {
         };
       }
       return {
-        insert: async (payload: Record<string, unknown>) => {
-          await insertGate;
-          inserts.push({ table, payload });
-          return { error: null };
-        },
+        insert: async () => ({ error: null }),
       };
+    });
+    mocks.rpc.mockImplementation(async () => {
+      await insertGate;
+      rpcCalls.push({ fn: 'create_user_report_for_listing', payload: {} });
+      return { data: 'report-id', error: null };
     });
 
     const first = submitReport({
@@ -260,7 +276,7 @@ describe('submitReport', () => {
     releaseInsert?.();
     const firstResult = await first;
     expect(firstResult.error).toBeNull();
-    expect(inserts).toHaveLength(1);
+    expect(rpcCalls).toHaveLength(1);
   });
 
   it('traite un doublon SQL comme succès idempotent', async () => {

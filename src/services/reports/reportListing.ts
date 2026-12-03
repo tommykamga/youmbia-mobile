@@ -1,6 +1,6 @@
 /**
  * Report a listing (e.g. inappropriate, scam).
- * Reuses existing backend: insert into listing_reports (listing_id, user_id, reason).
+ * Reuses backend: RPC create_user_report_for_listing → public.reports.
  */
 
 import { trackListingReported } from '@/lib/analytics';

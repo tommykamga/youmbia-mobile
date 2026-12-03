@@ -32,6 +32,15 @@ export function resetReportInFlightForTests(): void {
   inFlightKeys.clear();
 }
 
+function listingReasonPayload(persisted: string): { reason: string; message: string | null } {
+  const match = /^other:\s*(.*)$/s.exec(persisted.trim());
+  if (match) {
+    const message = match[1]?.trim() ?? '';
+    return { reason: 'other', message: message || null };
+  }
+  return { reason: persisted.trim(), message: null };
+}
+
 function toUserFacingReportError(error: { message?: string; code?: string } | null): string {
   const code = error?.code ?? '';
   const message = String(error?.message ?? '').toLowerCase();
@@ -154,14 +163,24 @@ async function insertListingReport(params: {
     }
   }
 
-  const { error } = await supabase.from('listing_reports').insert({
-    listing_id: params.listingId,
-    user_id: params.userId,
-    reason: params.reason,
-  } as never);
+  const { reason, message } = listingReasonPayload(params.reason);
+  const { error } = await supabase.rpc('create_user_report_for_listing', {
+    p_listing_id: params.listingId,
+    p_reason: reason,
+    p_message: message,
+  });
 
   if (error) {
-    if (error.code === '23505') return { data: null, error: null };
+    const lowered = String(error.message ?? '').toLowerCase();
+    if (error.code === '23505' || lowered.includes('duplicate')) {
+      return { data: null, error: null };
+    }
+    if (
+      lowered.includes('trop de signalements') ||
+      lowered.includes('réessaie plus tard')
+    ) {
+      return { data: null, error: { message: 'Trop de signalements. Réessaie plus tard.' } };
+    }
     return { data: null, error: { message: toUserFacingReportError(error) } };
   }
   return { data: null, error: null };
